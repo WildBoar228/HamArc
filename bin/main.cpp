@@ -1,10 +1,24 @@
 #include <iostream>
-#include <argparser.h>
-#include <ham_encoding.h>
+#include <filesystem>
+#include "argparser.h"
+#include "ham_encoding.h"
+#include "ham_file.hpp"
 
 using ham_enc::byte_t;
+namespace fs = std::filesystem;
 
 int main(int /*argc*/, char* /*argv*/[]) {
+	const fs::path cur_path = fs::current_path();
+	const fs::path archive_path = cur_path / "archive.haf";
+	ham_file::Archive a(ham_file::kDefaultPageSize, 0, archive_path);
+	const fs::path add_file_path = cur_path / "CMakeLists.txt";
+	a.AddFile(add_file_path);
+	const fs::path add_file_path2 = cur_path / ".gitignore";
+	a.AddFile(add_file_path2);
+	const fs::path add_file_path3 = cur_path / "tests/resources/BjarneStroustrup.jpg";
+	a.AddFile(add_file_path3);
+	return 0;
+
 	// TODO: implement HamArc
 
 	size_t n;
