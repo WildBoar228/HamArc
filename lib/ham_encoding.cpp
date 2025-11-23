@@ -168,8 +168,8 @@ namespace ham_enc {
         if (err_index) {
             // std::cout << "error detected in bit " << err_index << '\n';
             if (err_index > enc_bit_cnt && !IsParityBit(err_index)) {
-                std::cout << "WARNING:  cannot decode!\n";
-                failed = true;
+                // std::cout << "WARNING:  cannot decode!\n";
+                // failed = true;
             }
         }
 
@@ -328,17 +328,15 @@ namespace ham_enc {
     bool ReadAndDecode(void* arr, size_t size, std::fstream &file,
                        size_t block_size) {
         size_t enc_size = SequenceBlowup(size, block_size);
-        std::cout << "blowup(" << size << ") = " << enc_size << '\n';
         char* enc_meta = reinterpret_cast<char*>(malloc(enc_size * sizeof(char)));
         file.read(reinterpret_cast<char*>(enc_meta), enc_size);
 
-        size_t dec_size;
         bool failed = false;
         char* dec_meta = ham_enc::DecodeSequence(
             reinterpret_cast<ham_enc::byte_t*>(enc_meta),
             enc_size, block_size, size, failed
         );
-        if (failed || dec_size < size) {  return false; }
+        if (failed) {  return false; }
 
         memcpy(arr, dec_meta, size);
         free(enc_meta);

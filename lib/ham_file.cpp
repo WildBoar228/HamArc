@@ -97,47 +97,28 @@ namespace ham_file {
         free(buf);
     }
 
-    void FilePage::WriteMeta() {
-        // DEBUG_LOG("WriteMeta(seek %d, write" ")\n", start_pos_, prev_, next_);
-        archive_.GetIo().seekp(start_pos_);
-
-        archive_.GetIo().write(
-            reinterpret_cast<const char*>(&prev_page_start_),
-            sizeof(prev_page_start_)
-        );
-        archive_.GetIo().write(
-            reinterpret_cast<const char*>(&next_page_start_),
-            sizeof(next_page_start_)
-        );
-    }
-
     // void FilePage::WriteMeta() {
     //     // DEBUG_LOG("WriteMeta(seek %d, write" ")\n", start_pos_, prev_, next_);
     //     archive_.GetIo().seekp(start_pos_);
-    //     // std::cout << "enc: " << prev_page_start_ << " -> .. -> " << next_page_start_ << '\n';
-    //     size_t meta[] = {prev_page_start_, next_page_start_};
-    //     ham_enc::EncodeAndWrite(
-    //         meta, sizeof(meta), archive_.GetIo(), kEncodingParamForMeta
+
+    //     archive_.GetIo().write(
+    //         reinterpret_cast<const char*>(&prev_page_start_),
+    //         sizeof(prev_page_start_)
+    //     );
+    //     archive_.GetIo().write(
+    //         reinterpret_cast<const char*>(&next_page_start_),
+    //         sizeof(next_page_start_)
     //     );
     // }
 
-    void FilePage::LoadMeta() {
-        DEBUG_LOG("FilePage(%x)::LoadMeta(seek %d)\n", this, start_pos_);
-        char num_buf[sizeof(size_t)];
-        archive_.GetIo().clear();
-        archive_.GetIo().seekg(start_pos_);
-        if (archive_.GetIo().fail()) {
-            std::cerr << "failed to read " << start_pos_ << "\n";
-        }
-        
-        archive_.GetIo().read(
-            reinterpret_cast<char*>(&prev_page_start_), sizeof(prev_page_start_)
+    void FilePage::WriteMeta() {
+        // DEBUG_LOG("WriteMeta(seek %d, write" ")\n", start_pos_, prev_, next_);
+        archive_.GetIo().seekp(start_pos_);
+        // std::cout << "enc: " << prev_page_start_ << " -> .. -> " << next_page_start_ << '\n';
+        size_t meta[] = {prev_page_start_, next_page_start_};
+        ham_enc::EncodeAndWrite(
+            meta, sizeof(meta), archive_.GetIo(), kEncodingParamForMeta
         );
-        
-        archive_.GetIo().read(
-            reinterpret_cast<char*>(&next_page_start_), sizeof(next_page_start_)
-        );
-        DEBUG_LOG("   Linked list:  %x->..->%x\n", prev_page_start_, next_page_start_);
     }
 
     // void FilePage::LoadMeta() {
@@ -149,19 +130,38 @@ namespace ham_file {
     //         std::cerr << "failed to read " << start_pos_ << "\n";
     //     }
         
-    //     size_t meta[sizeof(size_t) * 2];
-
-    //     if (!ham_enc::ReadAndDecode(meta, sizeof(meta),
-    //                                 archive_.GetIo(), kEncodingParamForMeta)) {
-    //         std::cerr << "ERROR: archive is broken\n";
-    //         throw std::exception();
-    //     }
-    //     prev_page_start_ = meta[0];
-    //     next_page_start_ = meta[1];
+    //     archive_.GetIo().read(
+    //         reinterpret_cast<char*>(&prev_page_start_), sizeof(prev_page_start_)
+    //     );
         
-    //     std::cout << prev_page_start_ << " -> .. -> " << next_page_start_ << '\n';
+    //     archive_.GetIo().read(
+    //         reinterpret_cast<char*>(&next_page_start_), sizeof(next_page_start_)
+    //     );
     //     DEBUG_LOG("   Linked list:  %x->..->%x\n", prev_page_start_, next_page_start_);
     // }
+
+    void FilePage::LoadMeta() {
+        DEBUG_LOG("FilePage(%x)::LoadMeta(seek %d)\n", this, start_pos_);
+        char num_buf[sizeof(size_t)];
+        archive_.GetIo().clear();
+        archive_.GetIo().seekg(start_pos_);
+        if (archive_.GetIo().fail()) {
+            std::cerr << "failed to read " << start_pos_ << "\n";
+        }
+        
+        size_t meta[2];
+
+        if (!ham_enc::ReadAndDecode(meta, sizeof(meta),
+                                    archive_.GetIo(), kEncodingParamForMeta)) {
+            std::cerr << "ERROR: archive is broken\n";
+            throw std::exception();
+        }
+        prev_page_start_ = meta[0];
+        next_page_start_ = meta[1];
+        
+        std::cout << prev_page_start_ << " -> .. -> " << next_page_start_ << '\n';
+        DEBUG_LOG("   Linked list:  %x->..->%x\n", prev_page_start_, next_page_start_);
+    }
 
     void FilePage::AddNextPage(FilePage* page) {
         if (page == nullptr) { page = archive_.AllocatePage(); }
@@ -334,9 +334,6 @@ namespace ham_file {
 
         while (got < enc_size) {
             DEBUG_LOG("File::Read(enc_read=%x, enc_size=%d)\n", encoded, enc_size - got);
-            if (enc_size - got > 1000000)  {
-                throw std::exception();
-            }
             if (read_page_ == nullptr) {
                 read_page_ = head_page_;
             }
@@ -623,14 +620,14 @@ namespace ham_file {
             temp_path = fs::current_path() / file_name;
             ExtractFile(i, temp_path);
             result->AddFile(temp_path);
-            // fs::remove(temp_path);
+            fs::remove(temp_path);
         }
         for (size_t i = 0; i < other.files_.size(); ++i) {
             file_name = other.files_[i]->FileName();
             temp_path = fs::current_path() / file_name;
             other.ExtractFile(i, temp_path);
             result->AddFile(temp_path);
-            // fs::remove(temp_path);
+            fs::remove(temp_path);
         }
         return result;
     }
@@ -647,7 +644,8 @@ namespace ham_file {
         size_t remaining = files_[file_idx]->FileSize();
         bool failed = false;
         while (remaining > 0) {
-            DEBUG_LOG("\nnew page(remaining = %d of %d)\n", remaining, files_[file_idx]->FileSize());
+            DEBUG_LOG("\nnew page(remaining = %d of %d)\n", remaining,
+                      files_[file_idx]->FileSize());
             if (remaining <= buf_size) { buf_size = remaining; }
             files_[file_idx]->Read(buf_size);
             std::cout << "got buf_size = " << buf_size << ", remaining = " << remaining << '\n';
@@ -677,18 +675,30 @@ namespace ham_file {
         DEBUG_LOG("SaveArchiveMeta(page_size=%d, page_cnt=%d)\n",
                    page_size_, page_cnt_);
         arch_file_.seekp(0);
-        arch_file_.write(reinterpret_cast<const char*>(&page_size_), sizeof(size_t));
-        arch_file_.write(reinterpret_cast<const char*>(&page_cnt_), sizeof(size_t));
-        arch_file_.write(reinterpret_cast<const char*>(&enc_block_size_), sizeof(size_t));
-        arch_file_.write(reinterpret_cast<const char*>(&enc_block_size_), sizeof(size_t));
+        size_t meta[] = {page_size_, page_cnt_, enc_block_size_};
+        ham_enc::EncodeAndWrite(meta, sizeof(meta), arch_file_,
+                                kEncodingParamForMeta);
+        // arch_file_.write(reinterpret_cast<const char*>(&page_size_), sizeof(size_t));
+        // arch_file_.write(reinterpret_cast<const char*>(&page_cnt_), sizeof(size_t));
+        // arch_file_.write(reinterpret_cast<const char*>(&enc_block_size_), sizeof(size_t));
     }
 
     void Archive::LoadArchiveMeta() {
         DEBUG_LOG("LoadArchiveMeta");
         arch_file_.seekg(0);
-        arch_file_.read(reinterpret_cast<char*>(&page_size_), sizeof(size_t));
-        arch_file_.read(reinterpret_cast<char*>(&page_cnt_), sizeof(size_t));
-        arch_file_.read(reinterpret_cast<char*>(&enc_block_size_), sizeof(size_t));
+        size_t meta[3];
+        bool failed;
+        if (!ham_enc::ReadAndDecode(meta, sizeof(meta), arch_file_,
+                                    kEncodingParamForMeta)) {
+            std::cerr << "ERROR: archive is damaged\n";
+            throw std::exception();
+        }
+        page_size_ = meta[0];
+        page_cnt_ = meta[1];
+        enc_block_size_ = meta[2];
+        // arch_file_.read(reinterpret_cast<char*>(&page_size_), sizeof(size_t));
+        // arch_file_.read(reinterpret_cast<char*>(&page_cnt_), sizeof(size_t));
+        // arch_file_.read(reinterpret_cast<char*>(&enc_block_size_), sizeof(size_t));
         DEBUG_LOG("(page_size=%d, page_cnt=%d, enc_block_size_=%d)\n",
                   page_size_, page_cnt_, enc_block_size_);
     }

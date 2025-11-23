@@ -43,3 +43,5 @@
 build/
 *.haf
 *.txt
+*.jpg
+*.pdf

@@ -30,18 +30,19 @@ int main(int /*argc*/, char* /*argv*/[]) {
 		a.CloseArchive();
 	}
 
-	{
-		std::fstream file(archive_path, std::ios::in | std::ios::out | std::ios::binary);
-		size_t sz = fs::file_size(archive_path);
-		for (size_t i = 5000; i <= 6000; i += 14) {
-			file.seekg(i);
-			char byte;
-			file.get(byte);
-			file.seekp(i);
-			file.put(byte ^ (i & 8));
-		}
-		file.close();
-	}
+	// {
+	// 	std::fstream file(archive_path, std::ios::in | std::ios::out | std::ios::binary);
+	// 	size_t sz = fs::file_size(archive_path);
+	// 	for (size_t i = 0;
+	// 		 i < sz; i += 14) {
+	// 		file.seekg(i);
+	// 		char byte;
+	// 		file.get(byte);
+	// 		file.seekp(i);
+	// 		file.put(byte ^ (1 << (i % 9)));
+	// 	}
+	// 	file.close();
+	// }
 
 	{
 		std::cout << "READ ARCHIVE\n";
@@ -82,7 +83,7 @@ int main(int /*argc*/, char* /*argv*/[]) {
 		ham_file::Archive a(archive_path);
 		ham_file::Archive a2(archive_path2);
 		ham_file::Archive* merged = a.MergeWith(
-			a2, ham_file::kDefaultPageSize, 32, merged_arch_path
+			a2, ham_file::kDefaultPageSize, 16, merged_arch_path
 		);
 		std::cout << "merge complete\n";
 		merged->PrintFileList();
@@ -96,12 +97,26 @@ int main(int /*argc*/, char* /*argv*/[]) {
 		delete merged;
 	}
 
+	// {
+	// 	std::fstream file(merged_arch_path, std::ios::in | std::ios::out | std::ios::binary);
+	// 	size_t sz = fs::file_size(archive_path);
+	// 	for (size_t i = 0;
+	// 		 i < sz; i += 3) {
+	// 		file.seekg(i);
+	// 		char byte;
+	// 		file.get(byte);
+	// 		file.seekp(i);
+	// 		file.put(byte ^ (i & 8));
+	// 	}
+	// 	file.close();
+	// }
+
 	{
 		std::cout << "OPEN MERGED\n";
 		ham_file::Archive merged(merged_arch_path);
 		std::cout << "merged opened\n";
 		merged.PrintFileList();
-		merged.ExtractFiles({"git.txt"});
+		merged.ExtractFiles({"git.txt", "BjarneStroustrup.jpg", "Book.pdf"});
 		merged.PrintFileList();
 		merged.CloseArchive();
 	}

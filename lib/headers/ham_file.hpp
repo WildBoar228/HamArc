@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-// #define DEBUG
+#define DEBUG
 #ifdef DEBUG
     #define DEBUG_LOG printf
 #else
@@ -15,7 +15,7 @@
 namespace fs = std::filesystem;
 
 namespace ham_file {
-    const size_t kArchiveMetaSize = sizeof(size_t) * 4;
+    const size_t kArchiveMetaSize = sizeof(size_t) * 3 * 2;
     const char kArchiveDescrDelimiter = '\n';
     const size_t kPageMetaSize = sizeof(size_t) * 2 * 2;
     const size_t kDefaultPageSize = 4 * 1024;
