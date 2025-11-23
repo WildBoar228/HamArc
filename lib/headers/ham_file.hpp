@@ -17,10 +17,12 @@ namespace fs = std::filesystem;
 namespace ham_file {
     const size_t kArchiveMetaSize = sizeof(size_t) * 4;
     const char kArchiveDescrDelimiter = '\n';
-    const size_t kPageMetaSize = sizeof(size_t) * 2;
+    const size_t kPageMetaSize = sizeof(size_t) * 2 * 2;
     const size_t kDefaultPageSize = 4 * 1024;
     const size_t kNoPage = SIZE_MAX;
     const size_t kNoFile = SIZE_MAX;
+    const size_t kIoBufferSize = kDefaultPageSize - kPageMetaSize;
+    const size_t kEncodingParamForMeta = 8;
 
     static_assert(kDefaultPageSize > kPageMetaSize,
                   "Page size is too small (no space for user data)");
@@ -152,6 +154,7 @@ namespace ham_file {
         File* description_ = nullptr;
         fs::path arch_path_;
         std::fstream arch_file_;
+        size_t enc_block_size_ = 8;
 
         void ExtractFile(size_t file_idx, fs::path file_path);
         void ExtractFile(size_t file_idx);
@@ -159,7 +162,7 @@ namespace ham_file {
     public:
         // create new archive
         Archive(size_t page_size,
-                size_t page_cnt_,
+                size_t encoding_block_bits,
                 const fs::path& arch_path);
         
         // open existing archive
@@ -177,6 +180,7 @@ namespace ham_file {
             return kArchiveMetaSize + page_size_ * page_cnt_;
         }
         inline std::fstream& GetIo() { return arch_file_; }
+        inline size_t EncodingBlock() { return enc_block_size_; }
 
         FilePage* AllocatePage();
         FilePage* LoadPage(size_t start_pos);
@@ -187,6 +191,7 @@ namespace ham_file {
         void ExtractFiles(const std::vector<std::string>&);
         void PrintFileList();
         Archive* MergeWith(Archive& other, size_t page_size,
+                           size_t enc_block_size,
                            const fs::path& arch_path);
 
         void SaveArchiveMeta();
