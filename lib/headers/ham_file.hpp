@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#define DEBUG
+// #define DEBUG
 #ifdef DEBUG
     #define DEBUG_LOG printf
 #else
@@ -18,10 +18,9 @@ namespace ham_file {
     const size_t kArchiveMetaSize = sizeof(size_t) * 4;
     const char kArchiveDescrDelimiter = '\n';
     const size_t kPageMetaSize = sizeof(size_t) * 2;
-    const size_t kDefaultPageSize = 4096;
+    const size_t kDefaultPageSize = 4 * 1024;
     const size_t kNoPage = SIZE_MAX;
     const size_t kNoFile = SIZE_MAX;
-    const size_t kMaxPathLength = 4096;
 
     static_assert(kDefaultPageSize > kPageMetaSize,
                   "Page size is too small (no space for user data)");
@@ -42,6 +41,7 @@ namespace ham_file {
         FilePage* prev_ = nullptr;
         size_t start_pos_ = 0;
         size_t data_start_ = 0;
+        size_t prev_page_start_ = kNoPage;
         size_t next_page_start_ = kNoPage;
         Archive& archive_;
     public:
@@ -54,7 +54,14 @@ namespace ham_file {
               data_start_(start_pos_ + kPageMetaSize),
               prev_(prev),
               next_(next) {
-            DEBUG_LOG("Create FilePage(start=%d, addr=%x)\n", start_idx, this);
+            DEBUG_LOG("Create FilePage(start=%x, addr=%x, %x -> .. -> %x)\n",
+                      start_idx, this, prev, next);
+            if (prev_ != nullptr) {
+                AddPrevPage(prev_);
+            }
+            if (next_ != nullptr) {
+                AddNextPage(next_);
+            }
         }
         FilePage(const FilePage&) = delete;
         FilePage& operator=(const FilePage&) = delete;
@@ -62,16 +69,21 @@ namespace ham_file {
 
         size_t StartPos() { return start_pos_; }
         FilePage* NextPage();
-        FilePage* PrevPage() { return prev_; }
+        FilePage* PrevPage();
+        bool IsFirstPage() { return prev_page_start_ == kNoPage; }
+        bool IsLastPage() { return next_page_start_ == kNoPage; }
 
         size_t ReadFromPage(char* buf, size_t buf_size, size_t shift = 0);
         size_t WriteToPage(const char* buf, size_t buf_size, 
                            size_t shift = 0);
+        void MoveDataToAnother(FilePage* other);
         
         void WriteMeta();
         void LoadMeta();
         
         void AddNextPage(FilePage* page = nullptr);
+        void AddPrevPage(FilePage* page = nullptr);
+        void Isolate() { next_ = nullptr; prev_ = nullptr; };
 
         void SavePageChain();
     };
@@ -101,9 +113,9 @@ namespace ham_file {
 
         const std::string& FileName() { return file_name_; }
         size_t FileSize() { return file_size_; }
-        size_t HeadPos() {
-            return head_page_ ? head_page_->StartPos() : kNoPage;
-        }
+        size_t HeadPos() { return head_page_ ? head_page_->StartPos() : kNoPage; }
+        FilePage* Head() { return head_page_; }
+        void ReplaceHead(FilePage* new_head) { head_page_ = new_head; }
 
         bool SeekPos(size_t& cur_pos, FilePage*& cur_page,
                      size_t pos, bool add_next = false);
@@ -120,6 +132,7 @@ namespace ham_file {
         void Read(void* buf, size_t len);
         void Read(std::string& buf);
 
+        void Reopen();
         void Close();
     };
 
@@ -136,9 +149,12 @@ namespace ham_file {
         size_t page_size_ = kDefaultPageSize;
         size_t page_cnt_ = 0;
         std::vector<File*> files_;
-        File* description_;
+        File* description_ = nullptr;
         fs::path arch_path_;
         std::fstream arch_file_;
+
+        void ExtractFile(size_t file_idx, fs::path file_path);
+        void ExtractFile(size_t file_idx);
     
     public:
         // create new archive
@@ -167,7 +183,11 @@ namespace ham_file {
 
         void AddFile(const fs::path&);
         size_t FindFileByName(const std::string& name);
-        void ExtractFile(const std::string&);
+        void DeleteFiles(const std::vector<std::string> &);
+        void ExtractFiles(const std::vector<std::string>&);
+        void PrintFileList();
+        Archive* MergeWith(Archive& other, size_t page_size,
+                           const fs::path& arch_path);
 
         void SaveArchiveMeta();
         void LoadArchiveMeta();

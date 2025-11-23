@@ -1,9 +1,11 @@
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <cstdlib>
 #include "ham_file.hpp"
+#include "ham_encoding.h"
 
 
 
@@ -32,6 +34,19 @@ namespace ham_file {
         }
     }
 
+    FilePage* FilePage::PrevPage() {
+        if (prev_ == nullptr) {
+            if (prev_page_start_ == kNoPage) {
+                return nullptr;
+            } else {
+                AddPrevPage(archive_.LoadPage(prev_page_start_));
+                return prev_;
+            }
+        } else {
+            return prev_;
+        }
+    }
+
     size_t FilePage::ReadFromPage(char* buf, size_t buf_size, size_t shift) {
         DEBUG_LOG("page(%d).ReadFromPage(buf=%x, buf_size=%d, shift=%d) %d\n",
                   start_pos_, buf, buf_size, shift, data_start_ + shift);
@@ -41,9 +56,12 @@ namespace ham_file {
             read_cnt = archive_.PageDataLen() - shift;
         }
         archive_.GetIo().seekg(data_start_ + shift);
+        if (archive_.GetIo().fail()) {
+            // std::cerr << "FAILED seekg to " << data_start_ + shift << "\n";
+        }
         archive_.GetIo().read(buf, read_cnt);
         if (archive_.GetIo().fail()) {
-            std::cerr << "FAILED to read data\n";
+            // std::cerr << "FAILED to read data: " << archive_.GetIo().gcount() << "/" << read_cnt << "\n";
         }
 
         return read_cnt;
@@ -70,19 +88,24 @@ namespace ham_file {
         return write_cnt;
     }
 
+    void FilePage::MoveDataToAnother(FilePage *other) {
+        size_t buf_size = archive_.PageDataLen();
+        char* buf = (char*)malloc(buf_size * sizeof(char));
+        ReadFromPage(buf, buf_size);
+        other->WriteToPage(buf, buf_size);
+    }
+
     void FilePage::WriteMeta() {
-        DEBUG_LOG("WriteMeta(seek %d, write" ")\n", start_pos_, prev_, next_);
+        // DEBUG_LOG("WriteMeta(seek %d, write" ")\n", start_pos_, prev_, next_);
         archive_.GetIo().seekp(start_pos_);
 
         archive_.GetIo().write(
-            reinterpret_cast<const char*>(
-                prev_ ? &prev_->start_pos_ : &kNoPage
-            ), sizeof(kNoPage)
+            reinterpret_cast<const char*>(&prev_page_start_),
+            sizeof(prev_page_start_)
         );
         archive_.GetIo().write(
-            reinterpret_cast<const char*>(
-                &next_page_start_
-            ), sizeof(next_page_start_)
+            reinterpret_cast<const char*>(&next_page_start_),
+            sizeof(next_page_start_)
         );
     }
 
@@ -95,32 +118,36 @@ namespace ham_file {
             std::cerr << "failed to read " << start_pos_ << "\n";
         }
         
-        // TODO: don't store prev_pos in meta (unused)
-        size_t prev_pos;
         archive_.GetIo().read(
-            reinterpret_cast<char*>(&prev_pos), sizeof(size_t)
+            reinterpret_cast<char*>(&prev_page_start_), sizeof(prev_page_start_)
         );
         
-        size_t next_pos;
         archive_.GetIo().read(
-            reinterpret_cast<char*>(&next_pos), sizeof(size_t)
+            reinterpret_cast<char*>(&next_page_start_), sizeof(next_page_start_)
         );
-        DEBUG_LOG("   Linked list:  %u->..->%u\n", prev_pos, next_pos);
-
-        next_page_start_ = next_pos;
+        DEBUG_LOG("   Linked list:  %x->..->%x\n", prev_page_start_, next_page_start_);
     }
 
     void FilePage::AddNextPage(FilePage* page) {
         if (page == nullptr) { page = archive_.AllocatePage(); }
         DEBUG_LOG("FilePage(%d)->AddNextPage(FilePage(%d))\n", start_pos_, page->start_pos_);
         next_ = page;
-        page->prev_ = this;
         next_page_start_ = next_->start_pos_;
-        // WriteMeta();
-        // page->WriteMeta();
+        page->prev_ = this;
+        page->prev_page_start_ = start_pos_;
+    }
+
+    void FilePage::AddPrevPage(FilePage* page) {
+        if (page == nullptr) { return; }
+        DEBUG_LOG("FilePage(%d)->AddPrevPage(FilePage(%d))\n", start_pos_, page->start_pos_);
+        prev_ = page;
+        prev_page_start_ = prev_->start_pos_;
+        page->next_ = this;
+        page->next_page_start_ = start_pos_;
     }
 
     void FilePage::SavePageChain() {
+        DEBUG_LOG("SavePageChain(%d)\n", start_pos_);
         FilePage* page = this;
         while (page != nullptr) {
             page->WriteMeta();
@@ -131,7 +158,6 @@ namespace ham_file {
     File::File(Archive& archive) : archive_(archive) {
         DEBUG_LOG("File(Archive& archive)\n");
         head_page_ = archive.AllocatePage();
-        // head_page_->WriteMeta();
     }
 
     File::File(Archive &archive, FilePage *page) : archive_(archive) {
@@ -163,14 +189,17 @@ namespace ham_file {
             DEBUG_LOG("\nnew page\n");
             origin_file.read(buf, buf_size);
             size_t read_cnt = origin_file.gcount();
-            if (origin_file.fail() && read_cnt == 0) {
+            if (origin_file.fail() && !origin_file.eof()) {
                 std::cerr << "Can't read from " << origin_path << "(" << read_cnt << ")" << "!\n";
+                break;
             }
             file_size_ += read_cnt;
             Write(buf, read_cnt);
         }
         free(buf);
         origin_file.close();
+
+        // Reopen();
     }
 
     File::~File() {
@@ -187,7 +216,7 @@ namespace ham_file {
         size_t cur_page_num = cur_pos / archive_.PageDataLen();
         size_t target_page_num = pos / archive_.PageDataLen();
         while (cur_page_num < target_page_num) {
-            if (cur_page->NextPage() == nullptr) {
+            if (cur_page->IsLastPage()) {
                 if (add_next) {
                     cur_page->AddNextPage();
                 } else {
@@ -200,7 +229,7 @@ namespace ham_file {
             ++cur_page_num;
         }
         while (cur_page_num > target_page_num) {
-            if (cur_page->PrevPage() == nullptr) {
+            if (cur_page->IsFirstPage()) {
                 cur_page = head_page_;
                 cur_pos = 0;
                 return false;
@@ -275,11 +304,11 @@ namespace ham_file {
     }
 
     void File::Read(size_t& num) {
-        Read((char*)&num, sizeof(num));
+        Read(reinterpret_cast<char*>(&num), sizeof(num));
     }
 
     void File::Read(void* buf, size_t len) {
-        Read((char*)buf, len);
+        Read(reinterpret_cast<char*>(buf), len);
     }
 
     void File::Read(std::string &buf) {
@@ -287,7 +316,15 @@ namespace ham_file {
         Read(&buf[0], buf.size() * sizeof(buf[0]));
     }
 
-    void File::Close() {
+    void File::Reopen() {
+        size_t head_start = head_page_->StartPos();
+        // head_page_->SavePageChain();
+        delete head_page_;
+        head_page_ = archive_.LoadPage(head_start);
+    }
+
+    void File::Close()
+    {
         DEBUG_LOG("File(%s)::Close()\n", file_name_.c_str());
         if (head_page_ != nullptr) { head_page_->SavePageChain(); }
     }
@@ -306,7 +343,7 @@ namespace ham_file {
             return;
         }
         std::cout << "start\n";
-        // SaveArchiveMeta();
+        SaveArchiveMeta();
         description_ = new File(*this);
     }
 
@@ -333,7 +370,7 @@ namespace ham_file {
     }
 
     FilePage* Archive::AllocatePage() {
-        DEBUG_LOG("!!! AllocatePage()\n");
+        DEBUG_LOG("> AllocatePage()\n");
         ++page_cnt_;
         char* empty_page = (char*)calloc(page_size_, sizeof(char));
         arch_file_.seekp(0, std::ios_base::end);
@@ -344,14 +381,16 @@ namespace ham_file {
     }
 
     FilePage* Archive::LoadPage(size_t start_pos) {
-        DEBUG_LOG("LoadPage(start_pos = %d)\n", start_pos);
+        DEBUG_LOG("LoadPage(start_pos = %x)\n", start_pos);
         if (start_pos + page_size_ > ArchiveSize()) {
+            DEBUG_LOG("page_size_ = %d, page_cnt_ = %d, archive size = %d\n",
+                      page_size_, page_cnt_, ArchiveSize());
             std::cerr << "ERROR: broken page starts at " << start_pos << '\n';
+            throw std::exception();
             have_problems = true;
             return nullptr;
         }
         FilePage* page = new FilePage(start_pos, *this);
-        size_t next_page_pos = kNoPage;
         page->LoadMeta();
         return page;
     }
@@ -363,6 +402,7 @@ namespace ham_file {
         if (FindFileByName(file_name) != kNoFile) {
             std::cerr << "WARNING: file with name " << file_name
                       << " already exists in archive " << arch_path_ << "\n";
+            return;
         }
 
         File* file = new File(*this, file_path);
@@ -378,33 +418,192 @@ namespace ham_file {
         return kNoFile;
     }
 
-    void Archive::ExtractFile(const std::string& file_name) {
-        size_t file_idx = FindFileByName(file_name);
-        if (file_idx == kNoFile) {
-            std::cerr << "ERROR: no file in archive: " << file_name << '\n';
-        } else {
-            fs::path extract_path = arch_path_.parent_path() / file_name;
-            std::fstream extract_to(extract_path, std::ios::out | std::ios::binary);
-            if (extract_to.fail()) {
-                std::cerr << "Failed to open file " << extract_path << '\n';
-                return;
-            }
-            size_t buf_size = PageDataLen();
-            char* buf = (char*)malloc(buf_size * sizeof(char));
-            size_t remaining = files_[file_idx]->FileSize();
-            while (remaining > 0 ) {
-                DEBUG_LOG("\nnew page\n");
-                files_[file_idx]->Read(buf, buf_size);
-                if (remaining < buf_size) {
-                    remaining = 0;
-                } else {
-                    remaining -= buf_size;
+    void Archive::DeleteFiles(const std::vector<std::string>& del_files) {
+        DEBUG_LOG("\nDeleteFiles(%d files)", del_files.size());
+        std::vector<bool> file_remains(files_.size(), true);
+        std::vector<size_t> del_pages_start;
+        size_t clear_pages_cnt = 0;
+        description_->Reopen();
+        for (size_t i = 0; i < files_.size(); ++i) {
+            for (size_t j = 0; j < del_files.size(); ++j) {
+                if (del_files[j] == files_[i]->FileName()) {
+                    file_remains[i] = false;
+                    break;
                 }
-                extract_to.write(buf, buf_size);
             }
-            free(buf);
-            extract_to.close();
+            if (file_remains[i]) {
+                files_[i]->Reopen();
+                DEBUG_LOG("1 ");
+            } else {
+                if (files_[i]->FileSize() == 0) {
+                    clear_pages_cnt += 1;
+                } else {
+                    clear_pages_cnt += 
+                        (files_[i]->FileSize() - 1) / PageDataLen() + 1;
+                }
+                FilePage* page = files_[i]->Head();
+                while (page != nullptr) {
+                    del_pages_start.push_back(page->StartPos());
+                    page = page->NextPage();
+                }
+                DEBUG_LOG("0 ");
+            }
         }
+        DEBUG_LOG("\n");
+
+        std::sort(del_pages_start.begin(), del_pages_start.end());
+
+        size_t tail_start = ArchiveSize() - clear_pages_cnt * page_size_;
+        DEBUG_LOG("clear_pages_cnt = %d\n", clear_pages_cnt);
+        DEBUG_LOG("tail_start = %x\n", tail_start);
+        size_t move_from_pos = ArchiveSize() - page_size_;
+
+        for (size_t i = 0; i < files_.size(); ++i) {
+            if (file_remains[i]) { continue; }
+            
+            DEBUG_LOG("\nDelete file %d\n", i);
+            
+            FilePage* move_to = files_[i]->Head();
+            while (move_to != nullptr) {
+                if (move_to->StartPos() >= tail_start) {
+                    move_to = move_to->NextPage();
+                    continue;
+                }
+                while (std::binary_search(del_pages_start.begin(),
+                                          del_pages_start.end(),
+                                          move_from_pos)) {
+                    move_from_pos -= page_size_;
+                }
+                DEBUG_LOG("move to %x from %x\n", move_to->StartPos(), move_from_pos);
+                FilePage* move_from = LoadPage(move_from_pos);
+                DEBUG_LOG("replacement:\n");
+                FilePage* replacement = new FilePage(
+                    move_to->StartPos(),
+                    *this, move_from->PrevPage(), move_from->NextPage()
+                );
+                if (move_from->IsFirstPage()) {
+                    for (size_t j = 0; j < files_.size(); ++j) {
+                        if (files_[j]->HeadPos() == move_from->StartPos()) {
+                            std::string file_name = files_[j]->FileName();
+                            File* new_file = new File(
+                                *this, LoadPage(replacement->StartPos()),
+                                file_name,
+                                files_[j]->FileSize()
+                            );
+                            delete files_[j];
+                            files_[j] = new_file;
+                        }
+                    }
+                }
+                DEBUG_LOG("replacement = (%x->..->%x):\n", move_from->PrevPage(), move_from->NextPage());
+                DEBUG_LOG("move data:\n");
+                move_from->MoveDataToAnother(replacement);
+                DEBUG_LOG("clear:\n");
+                if (replacement->PrevPage() != nullptr) {
+                    replacement->PrevPage()->SavePageChain();
+                    delete replacement->PrevPage();
+                } else {
+                    replacement->SavePageChain();
+                    delete replacement;
+                }
+                move_from->Isolate();
+                delete move_from;
+                DEBUG_LOG("\n");
+
+                move_to = move_to->NextPage();
+                move_from_pos -= page_size_;
+            }
+        }
+        
+        size_t new_file_count = 0;
+        description_->Reopen();
+        for (size_t i = 0; i < files_.size(); ++i) {
+            if (file_remains[i]) {
+                files_[i]->Reopen();
+                files_[new_file_count++] = files_[i];
+            }
+        }
+        files_.resize(new_file_count);
+        page_cnt_ -= clear_pages_cnt;
+
+        fs::resize_file(arch_path_, ArchiveSize());
+    }
+
+    void Archive::ExtractFiles(const std::vector<std::string>& extr_files) {
+        DEBUG_LOG("\nExtractFiles(%d files)", extr_files.size());
+        for (size_t i = 0; i < files_.size(); ++i) {
+            for (size_t j = 0; j < extr_files.size(); ++j) {
+                if (extr_files[j] == files_[i]->FileName()) {
+                    ExtractFile(i);
+                }
+            }
+        }
+
+        DeleteFiles(extr_files);
+    }
+
+    void Archive::PrintFileList() {
+        std::cout << "Files in archive " << arch_path_ << ":\n";
+        for (size_t i = 0; i < files_.size(); ++i) {
+            std::cout << " * " << files_[i]->FileName() << '\n';
+        }
+        std::cout << '\n';
+    }
+
+    Archive* Archive::MergeWith(Archive& other, size_t page_size,
+                                const fs::path &arch_path) {
+        Archive* result = new Archive(page_size, 0, arch_path);
+        std::string file_name;
+        fs::path temp_path;
+        for (size_t i = 0; i < files_.size(); ++i) {
+            file_name = files_[i]->FileName();
+            temp_path = fs::current_path() / file_name;
+            std::cout << "Add temp file: " << temp_path << '\n';
+            ExtractFile(i, temp_path);
+            std::cout << "\n\n";
+            result->AddFile(temp_path);
+            fs::remove(temp_path);
+        }
+        for (size_t i = 0; i < other.files_.size(); ++i) {
+            file_name = other.files_[i]->FileName();
+            temp_path = fs::current_path() / file_name;
+            std::cout << "Add temp file: " << temp_path << '\n';
+            other.ExtractFile(i, temp_path);
+            result->AddFile(temp_path);
+            fs::remove(temp_path);
+        }
+        return result;
+    }
+
+    void Archive::ExtractFile(size_t file_idx, fs::path extract_path) {
+        DEBUG_LOG("\nExtractFile(%d, %s)", file_idx, extract_path.c_str());
+        std::fstream extract_to(extract_path, std::ios::out | std::ios::binary);
+        if (extract_to.fail()) {
+            std::cerr << "Failed to open file " << extract_path << '\n';
+            return;
+        }
+        size_t buf_size = PageDataLen();
+        char* buf = (char*)malloc(buf_size * sizeof(char));
+        size_t remaining = files_[file_idx]->FileSize();
+        while (remaining > 0) {
+            DEBUG_LOG("\nnew page\n");
+            if (remaining < buf_size) { buf_size = remaining; }
+            files_[file_idx]->Read(buf, buf_size);
+            remaining -= buf_size;
+            extract_to.write(buf, buf_size);
+        }
+        files_[file_idx]->SeekRead(0);
+        free(buf);
+        extract_to.close();
+        std::cout << "Extracted " << extract_path << " from " << arch_path_ << '\n';
+    }
+
+    void Archive::ExtractFile(size_t file_idx)
+    {
+        DEBUG_LOG("\nExtractFile(%d)", file_idx);
+        fs::path extract_path = arch_path_.parent_path() /
+                                files_[file_idx]->FileName();
+        ExtractFile(file_idx, extract_path);
     }
 
     void Archive::SaveArchiveMeta() {
@@ -412,6 +611,9 @@ namespace ham_file {
                    page_size_, page_cnt_);
         arch_file_.seekp(0);
         arch_file_.write(reinterpret_cast<const char*>(&page_size_), sizeof(size_t));
+        arch_file_.write(reinterpret_cast<const char*>(&page_cnt_), sizeof(size_t));
+
+        arch_file_.write(reinterpret_cast<const char*>(&page_cnt_), sizeof(size_t));
         arch_file_.write(reinterpret_cast<const char*>(&page_cnt_), sizeof(size_t));
     }
 
@@ -424,7 +626,7 @@ namespace ham_file {
     }
 
     void Archive::CloseArchive() {
-        DEBUG_LOG("CloseArchive();\n");
+        DEBUG_LOG("CloseArchive(%s);\n", arch_path_.c_str());
         if (!have_problems) {
             SaveDescription();
             description_->Close();
@@ -437,9 +639,9 @@ namespace ham_file {
     }
 
     void Archive::SaveDescription() {
-        DEBUG_LOG("SaveDescription()\n");
-        SaveArchiveMeta();
+        DEBUG_LOG("\nSaveDescription()\n");
         std::string file_list;
+        description_->SeekWrite(0);
         description_->Write(files_.size());
         for (size_t i = 0; i < files_.size(); ++i) {
             DEBUG_LOG("\nSave file %d of %d\n", i + 1, files_.size());
@@ -448,6 +650,7 @@ namespace ham_file {
             description_->Write(files_[i]->FileSize());
             description_->Write(files_[i]->HeadPos());
         }
+        SaveArchiveMeta();
     }
 
     void Archive::LoadDescription() {
@@ -458,6 +661,9 @@ namespace ham_file {
             std::cerr << "ERROR: wrong archive format: " << arch_path_ << '\n';
             have_problems = true;
             return;
+        }
+        if (description_ != nullptr) {
+            delete description_;
         }
         description_ = new File(*this, LoadPage(kArchiveMetaSize));
         size_t files_cnt;
@@ -476,7 +682,6 @@ namespace ham_file {
         }
         files_.resize(files_cnt);
         for (size_t i = 0; i < files_.size(); ++i) {
-            file_path.resize(kMaxPathLength);
             DEBUG_LOG("\nLoad file %d of %d\n", i + 1, files_.size());
             description_->Read(file_path_length);
             file_path.resize(file_path_length);
