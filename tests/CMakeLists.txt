@@ -24,12 +24,12 @@ target_link_libraries(
         GTest::gtest_main
 )
 
-# target_compile_definitions(
-#     hamarc_tests
-#     PRIVATE
-#         RESOURCES_DIR=\"${CMAKE_SOURCE_DIR}/tests/resources\"
-#         HAMARC_EXE_PATH=\"$<TARGET_FILE:hamarc>\"
-# )
+target_compile_definitions(
+    hamarc_tests
+    PRIVATE
+        RESOURCES_DIR=\"${CMAKE_SOURCE_DIR}/tests/resources\"
+        HAMARC_EXE_PATH=\"$<TARGET_FILE:hamarc>\"
+)
 
 include(GoogleTest)
 gtest_discover_tests(hamarc_tests)
