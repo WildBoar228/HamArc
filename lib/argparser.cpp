@@ -434,11 +434,11 @@ namespace nargparse {
     bool ParseAnyTypeArg(AnyArgument& arg, size_t argc,
                          const char* const* argv, size_t& arg_i) {
         if (arg.arg_type != kFlagArg && !IsPositionalArg(arg)) {
-            if (arg_i + 1 >= argc) {
-                std::cerr << "No value for argument " << argv[arg_i] << '\n';
-                return false;
-            }
             if (argv[arg_i][FindEqualSign(argv[arg_i])] != '=') {
+                if (arg_i + 1 >= argc) {
+                    std::cerr << "No value for argument " << argv[arg_i] << '\n';
+                    return false;
+                }
                 ++arg_i;
             }
         }

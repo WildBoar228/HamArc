@@ -114,7 +114,6 @@ namespace ham_file {
     void FilePage::WriteMeta() {
         // DEBUG_LOG("WriteMeta(seek %d, write" ")\n", start_pos_, prev_, next_);
         archive_.GetIo().seekp(start_pos_);
-        // std::cout << "enc: " << prev_page_start_ << " -> .. -> " << next_page_start_ << '\n';
         size_t meta[] = {prev_page_start_, next_page_start_};
         ham_enc::EncodeAndWrite(
             meta, sizeof(meta), archive_.GetIo(), kEncodingParamForMeta
@@ -159,7 +158,6 @@ namespace ham_file {
         prev_page_start_ = meta[0];
         next_page_start_ = meta[1];
         
-        std::cout << prev_page_start_ << " -> .. -> " << next_page_start_ << '\n';
         DEBUG_LOG("   Linked list:  %x->..->%x\n", prev_page_start_, next_page_start_);
     }
 
@@ -404,7 +402,6 @@ namespace ham_file {
             std::cerr << "ERROR: can't create archive " << arch_path_ << '\n';
             throw std::exception();
         }
-        std::cout << "start\n";
         SaveArchiveMeta();
         description_ = new File(*this);
     }
@@ -417,10 +414,7 @@ namespace ham_file {
             std::cerr << "ERROR: can't open archive " << arch_path_ << '\n';
             throw std::exception();
         }
-        std::cout << "start 2\n";
-        std::cout << "archive size:  " << fs::file_size(arch_path_) << '\n';
         LoadDescription();
-		std::cout << "archive created\n";
     }
 
     Archive::~Archive() {
@@ -489,6 +483,9 @@ namespace ham_file {
                     file_remains[i] = false;
                     break;
                 }
+            }
+            if (del_files.empty()) {
+                file_remains[i] = false;
             }
             if (file_remains[i]) {
                 files_[i]->Reopen();
@@ -595,6 +592,9 @@ namespace ham_file {
                     ExtractFile(i);
                 }
             }
+            if (extr_files.empty()) {
+                ExtractFile(i);
+            }
         }
 
         DeleteFiles(extr_files);
@@ -648,7 +648,6 @@ namespace ham_file {
                       files_[file_idx]->FileSize());
             if (remaining <= buf_size) { buf_size = remaining; }
             files_[file_idx]->Read(buf_size);
-            std::cout << "got buf_size = " << buf_size << ", remaining = " << remaining << '\n';
             files_[file_idx]->Read(buf, buf_size);
             if (failed) {
                 std::cerr << "ERROR: archive is broken\n";
@@ -666,7 +665,7 @@ namespace ham_file {
     void Archive::ExtractFile(size_t file_idx)
     {
         DEBUG_LOG("\nExtractFile(%d)", file_idx);
-        fs::path extract_path = arch_path_.parent_path() /
+        fs::path extract_path = fs::current_path() /
                                 files_[file_idx]->FileName();
         ExtractFile(file_idx, extract_path);
     }
@@ -762,18 +761,14 @@ namespace ham_file {
             description_->Read(file_name_length);
             file_name.resize(file_name_length);
             description_->Read(file_name);
-            std::cout << "name: " << file_name << '\n';
             description_->Read(file_size);
             description_->Read(file_start_pos);
 
             FilePage* head = LoadPage(file_start_pos);
-            std::cout << "name: " << file_name << '\n';
             if (head != nullptr) {
                 files_[i] = new File(*this, head, file_name, file_size);
             }
-            std::cout << "name: " << files_[i]->FileName() << '\n';
         }
-		std::cout << "archive loaded\n";
         PrintFileList();
     }
 } // namespace ham_file

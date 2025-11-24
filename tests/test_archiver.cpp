@@ -9,6 +9,9 @@
 #include <cstdint>
 #include <cstring>
 
+#define RESOURCES_DIR "tests/resources"
+#define HAMARC_EXE_PATH "/build/bin/hamarc.exe"
+
 namespace fs = std::filesystem;
 
 static std::string quote_path(const fs::path& p) {
@@ -62,7 +65,7 @@ TEST(HamArcCLI, CreateAndExtractAndCompare) {
 	ASSERT_TRUE(fs::create_directories(outDir));
 
 	const fs::path archive = work / "archive.haf";
-	const std::string hamarc = HAMARC_EXE_PATH;
+	const std::string hamarc = fs::current_path().u8string() + HAMARC_EXE_PATH;
 
 	{
 		std::ostringstream cmd;
