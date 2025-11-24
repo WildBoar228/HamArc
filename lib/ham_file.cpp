@@ -576,6 +576,8 @@ namespace ham_file {
             if (file_remains[i]) {
                 files_[i]->Reopen();
                 files_[new_file_count++] = files_[i];
+            } else {
+                delete files_[i];
             }
         }
         files_.resize(new_file_count);
