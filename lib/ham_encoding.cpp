@@ -224,12 +224,12 @@ namespace ham_enc {
             // SetShiftedBits(buf, i, take, origin_block);
             memcpy(&encoded_seq[blocks_copied * block_bytes],
                    encoded_block, block_bytes);
+            free(encoded_block);
         }
         // std::cout << "finished encoding\n";
         // std::cout << "finally: "; PrintSeq(encoded_seq, enc_size * 8); std::cout << '\n';
 
         free(origin_block);
-        free(encoded_block);
 
         return encoded_seq;
     }
@@ -279,9 +279,11 @@ namespace ham_enc {
             // std::cout << "  ->  "; PrintSeq(decoded_block, dec_bits); std::cout << '\n';
             if (fail) {
                 failed = true;
+                free(decoded_block);
                 break;
             }
             SetShiftedBits(decoded_block, i, dec_bits, decoded_seq);
+            free(decoded_block);
         }
         // std::cout << "finished decoding\n";
         // std::cout << "finally: "; PrintSeq(decoded_seq, dec_size * 8); std::cout << '\n';
