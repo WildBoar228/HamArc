@@ -22,7 +22,7 @@ namespace ham_file {
     const size_t kNoPage = SIZE_MAX;
     const size_t kNoFile = SIZE_MAX;
     const size_t kIoBufferSize = kDefaultPageSize - kPageMetaSize;
-    const size_t kEncodingParamForMeta = 7;
+    const size_t kEncodingParamForMeta = 8;
 
     static_assert(kDefaultPageSize > kPageMetaSize,
                   "Page size is too small (no space for user data)");
@@ -33,10 +33,6 @@ namespace ham_file {
 
     std::string FileNameFromPath(const fs::path& file_path);
 
-    // bytes:
-    // 0..7:        prev page index
-    // 8..15:       next page index
-    // 16..end:     data storage
     class FilePage {
     private:
         FilePage* next_ = nullptr;
@@ -139,13 +135,6 @@ namespace ham_file {
     };
 
 
-    //  PAGES:
-    //  0th page:    
-    //      * page size         (8 bytes)
-    //      * page count        (8 bytes)
-    //      * <filename>=<start page>
-    //      ...
-    //  nth page: <file pages> ...
     class Archive {
     private:
         size_t page_size_ = kDefaultPageSize;
@@ -181,6 +170,7 @@ namespace ham_file {
         }
         inline std::fstream& GetIo() { return arch_file_; }
         inline size_t EncodingBlock() { return enc_block_size_; }
+        const fs::path& Path() { return arch_path_; }
 
         FilePage* AllocatePage();
         FilePage* LoadPage(size_t start_pos);

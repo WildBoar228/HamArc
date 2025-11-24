@@ -37,13 +37,13 @@ namespace ham_enc {
         while ((1 << (enc_bit_cnt - bit_cnt)) - 1 < enc_bit_cnt) {
             ++enc_bit_cnt;
         }
-        return enc_bit_cnt;
+        return enc_bit_cnt + 1;
     }
 
     size_t CalcDecodedSize(size_t bit_cnt)
     {
-        size_t dec_bit_cnt = bit_cnt;
-        for (size_t par = 0; par < bit_cnt; par = par * 2 + 1) {
+        size_t dec_bit_cnt = bit_cnt - 1;
+        for (size_t par = 0; par < bit_cnt - 1; par = par * 2 + 1) {
             --dec_bit_cnt;
         }
         return dec_bit_cnt;
@@ -105,29 +105,29 @@ namespace ham_enc {
 
         byte_t* encoded = (byte_t*)malloc(ToBytes(enc_bit_cnt) * sizeof(byte_t));
         size_t origin_i = 0;
-        // byte_t total_parity = 0;
-        for (size_t enc_i = 0; enc_i < enc_bit_cnt; ++enc_i) {
+        for (size_t enc_i = 0; enc_i < enc_bit_cnt - 1; ++enc_i) {
             while (IsParityBit(enc_i)) {
                 SetBitTo(encoded, enc_i, 0);
                 ++enc_i;
             }
-            if (enc_i < enc_bit_cnt) {
+            if (enc_i < enc_bit_cnt - 1) {
                 SetBitTo(encoded, enc_i, GetBit(origin, origin_i++));
             }
         }
-        
-        // for (size_t enc_i = 0; enc_i < enc_bit_cnt - 1; ++enc_i) {
-        //     total_parity ^= GetBit(encoded, enc_i);
-        // }
-        // SetBitTo(encoded, enc_bit_cnt - 1, total_parity);
 
-        for (size_t i = enc_bit_cnt - 1; i != SIZE_MAX; --i) {
+        for (size_t i = enc_bit_cnt - 2; i != SIZE_MAX; --i) {
             for (size_t bit = 0; bit < sizeof(byte_t) * 8; ++bit) {
                 if ((i >> bit) & 1) {
                     XorBit(encoded, NthParity(bit), GetBit(encoded, i));
                 }
             }
         }
+        
+        byte_t total_parity = 0;
+        for (size_t enc_i = 0; enc_i < enc_bit_cnt - 1; ++enc_i) {
+            total_parity ^= GetBit(encoded, enc_i);
+        }
+        SetBitTo(encoded, enc_bit_cnt - 1, total_parity);
 
         // std::cout << "encoded: "; ham_enc::PrintSeq(encoded, enc_bit_cnt); std::cout << '\n';
 
@@ -142,9 +142,9 @@ namespace ham_enc {
         for (size_t i = 0; i < ToBytes(dec_bit_cnt); ++i) { decoded[i] = 0; }
 
         size_t err_index = 0;
-        for (size_t par_i = 0; NthParity(par_i) < enc_bit_cnt; ++par_i) {
+        for (size_t par_i = 0; NthParity(par_i) < enc_bit_cnt - 1; ++par_i) {
             bool check = 0;
-            for (size_t i = 0; i < enc_bit_cnt; ++i) {
+            for (size_t i = 0; i < enc_bit_cnt - 1; ++i) {
                 if ((i >> par_i) & 1) {
                     check ^= GetBit(encoded, i);
                 }
@@ -154,20 +154,28 @@ namespace ham_enc {
                 err_index |= 1 << par_i;
             }
         }
+        
+        byte_t total_parity = 0;
+        for (size_t enc_i = 0; enc_i < enc_bit_cnt - 1; ++enc_i) {
+            total_parity ^= GetBit(encoded, enc_i);
+        }
 
         failed = false;
         if (err_index) {
             // std::cout << "error detected in bit " << err_index << '\n';
-            if (err_index > enc_bit_cnt && !IsParityBit(err_index)) {
-                // std::cout << "WARNING:  cannot decode!\n";
-                // failed = true;
+        }
+
+        if (total_parity == GetBit(encoded, enc_bit_cnt - 1)) {
+            if (err_index != 0) {
+                std::cerr << "WARNING: can't decode (double error detected)\n";
+                failed = true;
             }
         }
 
         size_t dec_i = 0;
-        for (size_t enc_i = 0; enc_i < enc_bit_cnt; ++enc_i) {
+        for (size_t enc_i = 0; enc_i < enc_bit_cnt - 1; ++enc_i) {
             if (IsParityBit(enc_i)) { continue; }
-            if (enc_i < enc_bit_cnt) {
+            if (enc_i < enc_bit_cnt - 1) {
                 SetBitTo(
                     decoded, dec_i++,
                     GetBit(encoded, enc_i) ^ (enc_i == err_index ? 1 : 0)

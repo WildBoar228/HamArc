@@ -119,7 +119,8 @@ namespace ham_file {
 
         if (!ham_enc::ReadAndDecode(meta, sizeof(meta),
                                     archive_.GetIo(), kEncodingParamForMeta)) {
-            std::cerr << "ERROR: archive is broken\n";
+            std::cerr << "ERROR: archive is broken: "
+                      << archive_.Path() << "\n";
             throw std::exception();
         }
         prev_page_start_ = meta[0];
@@ -323,7 +324,8 @@ namespace ham_file {
         memcpy(buf, decoded, buf_size);
         
         if (failed) {
-            std::cerr << "ERROR: archive is broken\n";
+            std::cerr << "ERROR: archive is broken: "
+                      << archive_.Path() << "\n";
             throw std::exception();
         }
 
@@ -555,14 +557,21 @@ namespace ham_file {
 
     void Archive::ExtractFiles(const std::vector<std::string>& extr_files) {
         DEBUG_LOG("\nExtractFiles(%llu files)", extr_files.size());
+        std::vector<bool> found(extr_files.size());
         for (size_t i = 0; i < files_.size(); ++i) {
             for (size_t j = 0; j < extr_files.size(); ++j) {
                 if (extr_files[j] == files_[i]->FileName()) {
                     ExtractFile(i);
+                    found[j] = true;
                 }
             }
             if (extr_files.empty()) {
                 ExtractFile(i);
+            }
+        }
+        for (size_t j = 0; j < extr_files.size(); ++j) {
+            if (!found[j]) {
+                std::cout << "WARNING: no file " << extr_files[j] << "\n";
             }
         }
 
@@ -661,7 +670,8 @@ namespace ham_file {
         bool failed;
         if (!ham_enc::ReadAndDecode(meta, sizeof(meta), arch_file_,
                                     kEncodingParamForMeta)) {
-            std::cerr << "ERROR: archive is damaged\n";
+            std::cerr << "ERROR: archive is damaged: "
+                      << arch_path_ << "\n";
             throw std::exception();
         }
         if (arch_file_.fail()) {
