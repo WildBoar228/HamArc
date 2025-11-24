@@ -15,9 +15,9 @@ namespace ham_enc {
     size_t CalcDecodedSize(size_t bit_cnt);
     size_t ToBytes(size_t bits);
 
-    void GetShiftedBits(const byte_t* source,
-                         size_t shift, size_t bit_cnt,
-                         byte_t* write_to);
+    void GetShiftedBits(const byte_t* source, size_t src_len,
+                        size_t shift, size_t bit_cnt,
+                        byte_t* write_to);
     void SetShiftedBits(const byte_t* source,
                         size_t shift, size_t bit_cnt,
                         byte_t* write_to);

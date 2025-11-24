@@ -63,21 +63,10 @@ namespace ham_enc {
         return ans;
     }
 
-    void GetShiftedBits(const byte_t* source, size_t shift, size_t bit_cnt,
-                        byte_t* write_to) {
-        size_t start_byte = shift / 8;
-        size_t end_byte = (shift + bit_cnt) / 8;
-        size_t i = 0;
-        size_t take;
-        for (size_t i = 0; i * 8 < bit_cnt; ++i) {
-            write_to[i] = 0;
-            write_to[i] |= LastBits(source[start_byte], 8 - shift % 8);
-            ++start_byte;
-            // std::cout << "1: "; PrintSeq(&write_to[i], 8 - shift % 8); std::cout << '\n';
-            if (start_byte <= end_byte) {
-                write_to[i] |= FirstBits(source[start_byte], shift % 8) << (8 - shift % 8);
-            }
-            // std::cout << "2: "; PrintSeq(&write_to[i], 8); std::cout << '\n';
+    void GetShiftedBits(const byte_t* source, size_t src_size, size_t shift,
+                        size_t bit_cnt, byte_t* write_to) {
+        for (size_t i = 0; i < bit_cnt && shift + i < src_size * 8; ++i) {
+            SetBitTo(write_to, i, GetBit(source, shift + i));
         }
     }
 
@@ -228,7 +217,7 @@ namespace ham_enc {
             if (i + take > buf_size * 8) {
                 take = buf_size * 8 - i;
             }
-            GetShiftedBits(buf, i, take, origin_block);
+            GetShiftedBits(buf, buf_size, i, take, origin_block);
             encoded_block = EncodeBlock(origin_block, origin_bits, block_size);
             // std::cout << "encode bits: "; PrintSeq(origin_block, origin_bits);
             // std::cout << "  ->  "; PrintSeq(encoded_block, block_size); std::cout << '\n';
