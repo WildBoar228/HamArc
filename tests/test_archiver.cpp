@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -9,12 +10,9 @@
 #include <cstdint>
 #include <cstring>
 
-// #define RESOURCES_DIR "tests/resources"
-// #define HAMARC_EXE_PATH "/build/bin/hamarc.exe"
-
 namespace fs = std::filesystem;
 
-static std::string quote_path(const fs::path& p) {
+static std::string QuotePath(const fs::path& p) {
 	fs::path native_path = p;
 	native_path.make_preferred();
 	std::string s = native_path.string();
@@ -28,7 +26,7 @@ static std::string quote_path(const fs::path& p) {
 #endif
 }
 
-static bool filesEqual(const fs::path& a, const fs::path& b) {
+static bool FilesEqual(const fs::path& a, const fs::path& b) {
 	if (!fs::exists(a) || !fs::exists(b)) return false;
 	if (fs::file_size(a) != fs::file_size(b)) return false;
 
@@ -51,9 +49,9 @@ static bool filesEqual(const fs::path& a, const fs::path& b) {
 }
 
 TEST(HamArcCLI, CreateAndExtractAndCompare) {
-	const fs::path resourcesDir = fs::path(RESOURCES_DIR);
-	const fs::path file1 = resourcesDir / "BjarneStroustrup.jpg";
-	const fs::path file2 = resourcesDir / "Book.pdf";
+	const fs::path resources_dir = fs::path(RESOURCES_DIR);
+	const fs::path file1 = resources_dir / "BjarneStroustrup.jpg";
+	const fs::path file2 = resources_dir / "Book.pdf";
 
 	ASSERT_TRUE(fs::exists(file1));
 	ASSERT_TRUE(fs::exists(file2));
@@ -69,11 +67,11 @@ TEST(HamArcCLI, CreateAndExtractAndCompare) {
 
 	{
 		std::ostringstream cmd;
-		cmd << quote_path(hamarc)
+		cmd << QuotePath(hamarc)
 		    << " --create"
-		    << " --file=" << quote_path(archive)
-		    << " " << quote_path(file1)
-		    << " " << quote_path(file2);
+		    << " --file=" << QuotePath(archive)
+		    << " " << QuotePath(file1)
+		    << " " << QuotePath(file2);
 		std::cout << "Create command: " << cmd.str() << std::endl;
 		const int rc = std::system(cmd.str().c_str());
 		std::cout << "Return code: " << rc << std::endl;
@@ -113,9 +111,9 @@ TEST(HamArcCLI, CreateAndExtractAndCompare) {
 		fs::current_path(outDir);
 		
 		std::ostringstream cmd;
-		cmd << quote_path(hamarc)
+		cmd << QuotePath(hamarc)
 		    << " --extract"
-		    << " --file=" << quote_path(fs::path("..") / archive.filename());
+		    << " --file=" << QuotePath(fs::path("..") / archive.filename());
 		const int rc = std::system(cmd.str().c_str());
 		
 		fs::current_path(original_dir);
@@ -127,6 +125,6 @@ TEST(HamArcCLI, CreateAndExtractAndCompare) {
 	ASSERT_TRUE(fs::exists(extr1));
 	ASSERT_TRUE(fs::exists(extr2));
 
-	EXPECT_TRUE(filesEqual(file1, extr1));
-	EXPECT_TRUE(filesEqual(file2, extr2));
+	EXPECT_TRUE(FilesEqual(file1, extr1));
+	EXPECT_TRUE(FilesEqual(file2, extr2));
 }
