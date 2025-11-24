@@ -1,13 +1,13 @@
 #include <algorithm>
-#include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <cstdlib>
+#include <string>
+#include <vector>
 #include "ham_file.hpp"
 #include "ham_encoding.h"
-
 
 
 namespace fs = std::filesystem;
@@ -19,7 +19,7 @@ namespace ham_file {
 
     FilePage::~FilePage() {
         // DEBUG_LOG("~FilePage(%x)\n", this);
-        if (next_ != nullptr) { delete next_; }
+        delete next_;
     }
 
     FilePage* FilePage::NextPage() {
@@ -238,7 +238,7 @@ namespace ham_file {
 
     File::~File() {
         // DEBUG_LOG("~File()\n");
-        if (head_page_ != nullptr) { delete head_page_; }
+        delete head_page_;
     }
 
     bool File::SeekPos(size_t& cur_pos, FilePage*& cur_page,
@@ -740,9 +740,7 @@ namespace ham_file {
             std::cerr << "ERROR: wrong archive format: " << arch_path_ << '\n';
             throw std::exception();
         }
-        if (description_ != nullptr) {
-            delete description_;
-        }
+        delete description_;
         description_ = new File(*this, LoadPage(kArchiveMetaSize));
         size_t files_cnt;
         size_t file_name_length;
