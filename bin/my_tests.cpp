@@ -1,9 +1,11 @@
+#include <cstdlib>
+#include <cstdio>
 #include <iostream>
+#include <fstream>
 #include <filesystem>
 #include "argparser.h"
 #include "ham_encoding.h"
 #include "ham_file.hpp"
-#include "argparser.h"
 
 using ham_enc::byte_t;
 namespace fs = std::filesystem;
