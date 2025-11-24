@@ -22,7 +22,7 @@ namespace ham_file {
     const size_t kNoPage = SIZE_MAX;
     const size_t kNoFile = SIZE_MAX;
     const size_t kIoBufferSize = kDefaultPageSize - kPageMetaSize;
-    const size_t kEncodingParamForMeta = 8;
+    const size_t kEncodingParamForMeta = 7;
 
     static_assert(kDefaultPageSize > kPageMetaSize,
                   "Page size is too small (no space for user data)");

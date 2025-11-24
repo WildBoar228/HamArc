@@ -184,7 +184,7 @@ namespace ham_enc {
             enc_size = 0;
             return nullptr;
         }
-        if (block_size < 3) {
+        if (block_size < kMinBlockSize) {
             std::cerr << "ERROR: too small Hamming block size!\n";
             return nullptr;
         }
@@ -242,7 +242,7 @@ namespace ham_enc {
         if (buf_size == 0) {
             return nullptr;
         }
-        if (block_size < 3) {
+        if (block_size < kMinBlockSize) {
             std::cerr << "ERROR: too small Hamming block size!\n";
             return nullptr;
         }
@@ -314,6 +314,7 @@ namespace ham_enc {
             reinterpret_cast<byte_t*>(arr),
             size, block_size, enc_size
         );
+        // PrintSeq(enc_meta, enc_size * 8); std::cout << "\n\n";
         file.write(reinterpret_cast<const char*>(enc_meta), enc_size);
         free(enc_meta);
     }
@@ -322,7 +323,8 @@ namespace ham_enc {
                        size_t block_size) {
         size_t enc_size = SequenceBlowup(size, block_size);
         char* enc_meta = reinterpret_cast<char*>(malloc(enc_size * sizeof(char)));
-        file.read(reinterpret_cast<char*>(enc_meta), enc_size);
+        file.read(enc_meta, enc_size);
+        // PrintSeq(enc_meta, enc_size * 8); std::cout << "\n\n";
 
         bool failed = false;
         char* dec_meta = ham_enc::DecodeSequence(

@@ -28,8 +28,12 @@ const size_t kMaxFileCount = 512;
 char archive_name[kMaxPathLength];
 char file_name[kMaxPathLength];
 size_t file_count = 0;
-size_t page_size = ham_file::kDefaultPageSize;
-size_t block_size = ham_file::kEncodingParamForMeta;
+int page_size = ham_file::kDefaultPageSize;
+int block_size = ham_file::kEncodingParamForMeta;
+
+bool CanBeBlockSize(const int& x) {
+	return (x & (x + 1)) == 0; // 2^m - 1
+}
 
 void Append(std::vector<std::string>& files);
 
@@ -95,7 +99,7 @@ int main(int argc, char* argv[]) {
 	nargparse::AddArgument(parser, "-p", "--page-size", &page_size, "page size",
 						   nargparse::kNargsOptional);
 	nargparse::AddArgument(parser, "-b", "--block-size", &block_size, "encoding block size",
-						   nargparse::kNargsOptional);
+						   nargparse::kNargsOptional, CanBeBlockSize, "2^m - 1");
 	nargparse::AddHelp(parser);
 
 	if (!nargparse::Parse(parser, argc, argv)) {

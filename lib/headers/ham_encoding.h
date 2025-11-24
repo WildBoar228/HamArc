@@ -7,6 +7,8 @@
 namespace ham_enc {
     using byte_t = char;
 
+    const size_t kMinBlockSize = 4;
+
     inline bool GetBit(const byte_t* seq, size_t bit_index);
     inline void SetBitTo(byte_t* seq, size_t bit_index, bool value);
     void XorBit(byte_t* seq, size_t bit_index, bool value);
